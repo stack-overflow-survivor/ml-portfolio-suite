@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ml-portfolio-suite — five live ML demos, real algorithms</title>
+<link rel="stylesheet" href="shared/theme.css" />
+<style>
+  .projects { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+  @media (max-width: 760px) { .projects { grid-template-columns: 1fr; } }
+  .proj-card {
+    display: block; text-decoration: none; color: inherit;
+    padding: 30px; border-radius: var(--radius-lg);
+    background: var(--surface); border: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+    transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease);
+    position: relative; overflow: hidden;
+  }
+  .proj-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+  .proj-card::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: var(--card-accent);
+  }
+  .proj-num { font-size: 12px; font-weight: 700; color: var(--card-accent); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 10px; }
+  .proj-title { font-size: 21px; font-weight: 660; letter-spacing: -0.01em; margin: 0 0 10px; }
+  .proj-desc { font-size: 14.5px; color: var(--text-secondary); line-height: 1.5; margin: 0 0 18px; }
+  .proj-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .proj-tags span { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--bg-alt); color: var(--text-secondary); }
+  .proj-arrow { position: absolute; bottom: 26px; right: 26px; color: var(--card-accent); font-size: 20px; opacity: 0; transform: translateX(-6px); transition: all 0.3s var(--ease); }
+  .proj-card:hover .proj-arrow { opacity: 1; transform: translateX(0); }
+  .full-width { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<nav class="suite-nav">
+  <div class="brand"><span class="dot"></span> ml-portfolio-suite</div>
+  <div class="links">
+    <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero fade-in">
+  <div class="eyebrow">5 live projects · real algorithms · no fake demos</div>
+  <h1>Machine learning that actually runs</h1>
+  <p class="lede">
+    Five small, focused systems — each built to demonstrate one thing well: signal processing, computer vision,
+    decision-making under uncertainty, multimodal search, and systems-level deployment. Every number you see is
+    measured, not scripted. Click into any one to see it running live.
+  </p>
+</section>
+
+<div class="container">
+  <div class="projects">
+    <a class="proj-card fade-in" style="--card-accent:#0071e3;" href="01-kalman-signal-smoother/web/index.html">
+      <div class="proj-num">01 · Signal Processing</div>
+      <h2 class="proj-title">Kalman Signal Smoother</h2>
+      <p class="proj-desc">A constant-velocity Kalman filter smoothing a live noisy signal in real time — the classical estimation-theory piece most ML portfolios skip.</p>
+      <div class="proj-tags"><span>Estimation theory</span><span>Real-time</span><span>No backend</span></div>
+      <div class="proj-arrow">→</div>
+    </a>
+
+    <a class="proj-card fade-in" style="--card-accent:#0866ff;" href="02-vision-object-counter/web/index.html">
+      <div class="proj-num">02 · Computer Vision</div>
+      <h2 class="proj-title">Live Vision Object Counter</h2>
+      <p class="proj-desc">Real-time object detection on your webcam or an uploaded photo, running entirely client-side — nothing ever leaves your device.</p>
+      <div class="proj-tags"><span>Computer vision</span><span>Privacy-first</span><span>90 classes</span></div>
+      <div class="proj-arrow">→</div>
+    </a>
+
+    <a class="proj-card fade-in" style="--card-accent:#7c3aed;" href="03-bandit-ab-lab/web/index.html">
+      <div class="proj-num">03 · Decision Systems</div>
+      <h2 class="proj-title">Bandit &amp; A/B Testing Lab</h2>
+      <p class="proj-desc">Thompson Sampling vs. a fixed 50/50 A/B split, racing live — watch cumulative regret diverge as the bandit learns which variant wins.</p>
+      <div class="proj-tags"><span>Bandits</span><span>Sequential testing</span><span>Simulation</span></div>
+      <div class="proj-arrow">→</div>
+    </a>
+
+    <a class="proj-card fade-in" style="--card-accent:#f59e0b;" href="04-multimodal-image-search/web/index.html">
+      <div class="proj-num">04 · Multimodal</div>
+      <h2 class="proj-title">Zero-Shot Image Search</h2>
+      <p class="proj-desc">Search a photo gallery by meaning, not keywords — CLIP runs fully in your browser to rank images against any text you type.</p>
+      <div class="proj-tags"><span>CLIP</span><span>Zero-shot</span><span>In-browser inference</span></div>
+      <div class="proj-arrow">→</div>
+    </a>
+
+    <a class="proj-card fade-in full-width" style="--card-accent:#0ea5a5;" href="05-edge-quantization-benchmark/web/index.html">
+      <div class="proj-num">05 · Systems &amp; Deployment</div>
+      <h2 class="proj-title">Edge Quantization Benchmark</h2>
+      <p class="proj-desc">Real, measured latency/throughput/model-size numbers across FP32 and INT8-quantized ONNX Runtime configurations — a systems-level validation report, not an estimate.</p>
+      <div class="proj-tags"><span>ONNX Runtime</span><span>Quantization</span><span>Measured, not simulated</span></div>
+      <div class="proj-arrow">→</div>
+    </a>
+  </div>
+
+  <div class="panel fade-in" style="margin-top:40px;">
+    <div class="section-title" style="font-size:18px;">What's real vs. what's a demo shortcut</div>
+    <p class="section-sub">
+      Every project has a Python reference implementation under its <code>python/</code> folder — the "real"
+      engineering artifact, tested and in several cases run for real numbers you'll see quoted in the demo
+      (Kalman filter: 46% RMSE reduction on a synthetic trace; bandit lab: Thompson Sampling regret of 4.1 vs.
+      60.0 for fixed A/B; quantization benchmark: measured on this exact machine). The live browser demos under
+      each <code>web/</code> folder reimplement the same algorithms client-side so you can interact with them
+      without a backend — full technical notes and honest caveats are in each project's own README.
+    </p>
+  </div>
+</div>
+
+<footer class="suite-footer">
+  Built by <a href="https://github.com/data-geek-astronomy" target="_blank">data-geek-astronomy</a> — source on <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>.
+</footer>
+</body>
+</html>

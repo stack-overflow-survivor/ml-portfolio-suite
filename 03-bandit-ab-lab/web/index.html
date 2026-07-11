@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bandit &amp; A/B Testing Lab — live demo</title>
+<link rel="stylesheet" href="../../shared/theme.css" />
+<style>
+  :root {
+    --accent: #7c3aed;
+    --accent-dark: #5b21b6;
+    --accent-soft: rgba(124, 58, 237, 0.10);
+  }
+  #chart-wrap { position: relative; height: 300px; }
+  canvas { width: 100%; height: 100%; }
+  .arm-row { display: flex; gap: 14px; margin-top: 6px; }
+  .arm-card { flex: 1; padding: 16px; }
+  .arm-card .pulls-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 10px; }
+  .arm-card .pulls-fill { height: 100%; border-radius: 3px; transition: width 0.3s var(--ease); }
+  .toggle-group { display: flex; gap: 8px; margin-bottom: 20px; }
+  .toggle-group button { flex: 1; }
+</style>
+</head>
+<body>
+<nav class="suite-nav">
+  <div class="brand"><span class="dot"></span> ml-portfolio-suite</div>
+  <div class="links">
+    <a href="../../index.html">All projects</a>
+    <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero fade-in">
+  <div class="eyebrow">03 · Decision Systems</div>
+  <h1>Bandit &amp; A/B Testing Lab</h1>
+  <p class="lede">
+    Two variants, unknown true conversion rates. Watch Thompson Sampling learn which one wins —
+    and pay less exploration cost doing it than a fixed 50/50 A/B split ever could.
+  </p>
+</section>
+
+<div class="container">
+  <div class="panel fade-in">
+    <div class="toggle-group">
+      <button class="btn" id="btnTS">Thompson Sampling</button>
+      <button class="btn secondary" id="btnAB">Fixed 50/50 A/B</button>
+    </div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+      <div class="section-title" style="margin:0; font-size:20px;">Cumulative regret</div>
+      <span class="badge live"><span class="dot"></span> <span id="roundCounter">round 0</span></span>
+    </div>
+    <div id="chart-wrap"><canvas id="chart"></canvas></div>
+
+    <div class="arm-row">
+      <div class="card arm-card">
+        <div class="label" style="font-size:12px; color:var(--text-secondary); font-weight:650; text-transform:uppercase;">Variant A (true rate 10%)</div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px;">
+          <span style="font-size:22px; font-weight:680;" id="estA">—</span>
+          <span style="font-size:12px; color:var(--text-secondary);" id="pullsA">0 pulls</span>
+        </div>
+        <div class="pulls-bar"><div class="pulls-fill" id="fillA" style="width:0%; background:#a1a1a6;"></div></div>
+      </div>
+      <div class="card arm-card">
+        <div class="label" style="font-size:12px; color:var(--text-secondary); font-weight:650; text-transform:uppercase;">Variant B (true rate 16%)</div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px;">
+          <span style="font-size:22px; font-weight:680;" id="estB">—</span>
+          <span style="font-size:12px; color:var(--text-secondary);" id="pullsB">0 pulls</span>
+        </div>
+        <div class="pulls-bar"><div class="pulls-fill" id="fillB" style="width:0%; background:var(--accent);"></div></div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:20px; margin-top:22px;">
+      <div class="stat"><div class="value" id="totalRegret">0.0</div><div class="label">Cumulative regret</div></div>
+      <div class="stat"><div class="value" id="regretRate">—</div><div class="label">vs. fixed A/B (same round)</div></div>
+    </div>
+
+    <button class="btn secondary" id="resetBtn" style="margin-top:20px;">Restart simulation</button>
+  </div>
+
+  <div class="panel fade-in" style="margin-top:24px;">
+    <div class="section-title" style="font-size:18px;">Why this beats a fixed A/B split</div>
+    <p class="section-sub">
+      A fixed 50/50 test keeps sending half your traffic to the losing variant for the entire test duration —
+      that's the cost of certainty. Thompson Sampling maintains a Beta posterior over each arm's true
+      conversion rate and samples from it to decide allocation, so as evidence accumulates that B is better,
+      traffic shifts toward B automatically — cutting cumulative regret without ever hard-committing early.
+      Toggle between the two strategies above and watch the regret curves diverge in real time.
+    </p>
+  </div>
+</div>
+
+<footer class="suite-footer">
+  Part of <a href="../../index.html">ml-portfolio-suite</a> — algorithm and simulation identical to <code>python/bandit_lab.py</code>.
+</footer>
+
+<script>
+class BetaArm {
+  constructor() { this.alpha = 1; this.beta = 1; this.pulls = 0; this.conversions = 0; }
+  sample() { return sampleBeta(this.alpha, this.beta); }
+  update(converted) {
+    this.pulls++;
+    if (converted) { this.conversions++; this.alpha++; } else { this.beta++; }
+  }
+  get mean() { return this.alpha / (this.alpha + this.beta); }
+}
+
+// Beta sampling via two Gamma draws (Marsaglia-Tsang), standard technique
+function sampleGamma(shape) {
+  if (shape < 1) {
+    const u = Math.random();
+    return sampleGamma(1 + shape) * Math.pow(u, 1 / shape);
+  }
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  while (true) {
+    let x, v;
+    do {
+      const u1 = Math.random(), u2 = Math.random();
+      x = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); // standard normal
+      v = 1 + c * x;
+    } while (v <= 0);
+    v = v * v * v;
+    const u = Math.random();
+    if (u < 1 - 0.0331 * x * x * x * x) return d * v;
+    if (Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+function sampleBeta(a, b) {
+  const x = sampleGamma(a), y = sampleGamma(b);
+  return x / (x + y);
+}
+
+const TRUE_RATES = [0.10, 0.16];
+let mode = 'ts'; // 'ts' | 'ab'
+let arms, round, regret, regretHistory, tsHistory, abHistory;
+
+function reset() {
+  arms = [new BetaArm(), new BetaArm()];
+  round = 0; regret = 0; regretHistory = [];
+  tsHistory = []; abHistory = [];
+}
+
+function step() {
+  const bestRate = Math.max(...TRUE_RATES);
+  let chosen;
+  if (mode === 'ts') {
+    const samples = arms.map(a => a.sample());
+    chosen = samples[0] > samples[1] ? 0 : 1;
+  } else {
+    chosen = round % 2;
+  }
+  const converted = Math.random() < TRUE_RATES[chosen];
+  arms[chosen].update(converted);
+  regret += bestRate - TRUE_RATES[chosen];
+  regretHistory.push(regret);
+  round++;
+
+  updateUI();
+  draw();
+}
+
+function updateUI() {
+  document.getElementById('roundCounter').textContent = `round ${round}`;
+  document.getElementById('estA').textContent = (arms[0].mean * 100).toFixed(1) + '%';
+  document.getElementById('estB').textContent = (arms[1].mean * 100).toFixed(1) + '%';
+  document.getElementById('pullsA').textContent = `${arms[0].pulls} pulls`;
+  document.getElementById('pullsB').textContent = `${arms[1].pulls} pulls`;
+  const totalPulls = arms[0].pulls + arms[1].pulls || 1;
+  document.getElementById('fillA').style.width = (arms[0].pulls / totalPulls * 100) + '%';
+  document.getElementById('fillB').style.width = (arms[1].pulls / totalPulls * 100) + '%';
+  document.getElementById('totalRegret').textContent = regret.toFixed(1);
+  const expectedFixedRegret = round * (Math.max(...TRUE_RATES) - (TRUE_RATES[0] + TRUE_RATES[1]) / 2);
+  document.getElementById('regretRate').textContent = mode === 'ts'
+    ? (expectedFixedRegret > 0 ? '-' + ((1 - regret / expectedFixedRegret) * 100).toFixed(0) + '%' : '—')
+    : 'baseline';
+}
+
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+function draw() {
+  const w = canvas.parentElement.clientWidth, h = canvas.parentElement.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  if (regretHistory.length < 2) return;
+  const maxV = Math.max(...regretHistory, 1) * 1.1;
+  const xStep = w / (regretHistory.length > 1 ? regretHistory.length - 1 : 1);
+  ctx.beginPath();
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7c3aed';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.75;
+  regretHistory.forEach((v, i) => {
+    const x = i * xStep, y = h - (v / maxV) * h;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // shade area under curve
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+  ctx.fillStyle = accent + '18';
+  ctx.fill();
+}
+
+document.getElementById('btnTS').addEventListener('click', () => { mode = 'ts'; setActive('btnTS'); reset(); });
+document.getElementById('btnAB').addEventListener('click', () => { mode = 'ab'; setActive('btnAB'); reset(); });
+document.getElementById('resetBtn').addEventListener('click', reset);
+
+function setActive(id) {
+  ['btnTS', 'btnAB'].forEach(b => document.getElementById(b).className = b === id ? 'btn' : 'btn secondary');
+}
+
+resizeCanvas();
+reset();
+setInterval(step, 40);
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Multimodal Image Search — live CLIP demo</title>
+<link rel="stylesheet" href="../../shared/theme.css" />
+<style>
+  :root {
+    --accent: #f59e0b;
+    --accent-dark: #b45309;
+    --accent-soft: rgba(245, 158, 11, 0.10);
+  }
+  .search-bar { display: flex; gap: 10px; margin-bottom: 8px; }
+  .search-bar input[type="text"] {
+    flex: 1;
+    padding: 14px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-alt);
+    color: var(--text);
+    font-size: 15px;
+    font-family: var(--font);
+    outline: none;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  }
+  .search-bar input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 26px; }
+  .suggestions button {
+    font-size: 12.5px; padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg-alt); color: var(--text-secondary);
+    cursor: pointer; transition: all 0.2s var(--ease);
+  }
+  .suggestions button:hover { border-color: var(--accent); color: var(--accent); }
+  .gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+  .thumb { position: relative; border-radius: var(--radius-md); overflow: hidden; aspect-ratio: 4/3; background: var(--bg-alt); box-shadow: var(--shadow-sm); transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .score-badge {
+    position: absolute; top: 8px; right: 8px;
+    background: rgba(0,0,0,0.65); color: white; font-size: 11px; font-weight: 650;
+    padding: 3px 8px; border-radius: 999px; backdrop-filter: blur(4px);
+    opacity: 0; transition: opacity 0.3s var(--ease);
+  }
+  .thumb.ranked .score-badge { opacity: 1; }
+  .thumb.top1 { outline: 3px solid var(--accent); outline-offset: 2px; transform: scale(1.02); box-shadow: var(--shadow-lg); }
+  .thumb.dim { opacity: 0.35; }
+  .status-line { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 13.5px; color: var(--text-secondary); }
+  .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+  .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s var(--ease); }
+</style>
+</head>
+<body>
+<nav class="suite-nav">
+  <div class="brand"><span class="dot"></span> ml-portfolio-suite</div>
+  <div class="links">
+    <a href="../../index.html">All projects</a>
+    <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero fade-in">
+  <div class="eyebrow">04 · Multimodal</div>
+  <h1>Zero-Shot Image Search</h1>
+  <p class="lede">
+    Type a description, CLIP ranks the gallery by meaning — not keywords or filenames.
+    The model (openai/clip-vit-base-patch32) downloads once and runs entirely in your browser from then on.
+  </p>
+</section>
+
+<div class="container">
+  <div class="panel fade-in">
+    <div class="search-bar">
+      <input type="text" id="queryInput" placeholder="Try: 'a dog running', 'a cozy coffee shop', 'mountains at sunset'…" />
+      <button class="btn" id="searchBtn">Search</button>
+    </div>
+    <div class="suggestions">
+      <button data-q="a dog">a dog</button>
+      <button data-q="a car on a road">a car on a road</button>
+      <button data-q="a mountain landscape">a mountain landscape</button>
+      <button data-q="food on a table">food on a table</button>
+      <button data-q="a city street">a city street</button>
+      <button data-q="water, ocean or a lake">water, ocean or a lake</button>
+    </div>
+
+    <div class="status-line" id="statusLine">
+      <div class="spinner"></div>
+      <span id="statusText">Downloading CLIP model to your browser (first visit only, ~40-90MB)…</span>
+    </div>
+    <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"></div></div>
+
+    <div class="gallery" id="gallery" style="margin-top:22px;"></div>
+  </div>
+
+  <div class="panel fade-in" style="margin-top:24px;">
+    <div class="section-title" style="font-size:18px;">How this is actually live</div>
+    <p class="section-sub">
+      This isn't a precomputed lookup table. <code>@huggingface/transformers</code> (transformers.js) loads a
+      real ONNX export of CLIP and runs it via WebGPU/WASM directly in your browser tab. For each search, every
+      image in the gallery is scored against your exact query text through
+      <code>pipeline('zero-shot-image-classification', ...)</code> — change the query, the rankings change,
+      computed fresh, client-side, no server round-trip. The Python reference implementation in
+      <code>python/clip_search.py</code> runs the same underlying model offline using
+      <code>transformers.CLIPModel</code>.
+    </p>
+  </div>
+</div>
+
+<footer class="suite-footer">
+  Part of <a href="../../index.html">ml-portfolio-suite</a> — model: <code>Xenova/clip-vit-base-patch32</code>, runs 100% client-side.
+</footer>
+
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
+
+// Fixed, reproducible gallery -- real photos from a public stock-photo
+// CDN, seeded so the same 12 images load every time. CLIP never sees the
+// seed strings; it only ever sees pixels, so this is a genuine visual
+// search, not a keyword match against filenames.
+const GALLERY_SEEDS = [
+  'nyc-portfolio-1', 'nyc-portfolio-2', 'nyc-portfolio-3', 'nyc-portfolio-4',
+  'nyc-portfolio-5', 'nyc-portfolio-6', 'nyc-portfolio-7', 'nyc-portfolio-8',
+  'nyc-portfolio-9', 'nyc-portfolio-10', 'nyc-portfolio-11', 'nyc-portfolio-12',
+];
+const IMAGE_URLS = GALLERY_SEEDS.map(seed => `https://picsum.photos/seed/${seed}/480/360`);
+
+const galleryEl = document.getElementById('gallery');
+const statusLine = document.getElementById('statusLine');
+const statusText = document.getElementById('statusText');
+const progressFill = document.getElementById('progressFill');
+
+function renderGalleryPlaceholders() {
+  galleryEl.innerHTML = '';
+  IMAGE_URLS.forEach((url, i) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    div.id = `thumb-${i}`;
+    div.innerHTML = `<img src="${url}" loading="lazy" /><span class="score-badge"></span>`;
+    galleryEl.appendChild(div);
+  });
+}
+renderGalleryPlaceholders();
+
+let classifier = null;
+
+async function loadModel() {
+  classifier = await pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', {
+    progress_callback: (p) => {
+      if (p.status === 'progress' && p.total) {
+        const pct = Math.min(100, (p.loaded / p.total) * 100);
+        progressFill.style.width = pct.toFixed(0) + '%';
+        statusText.textContent = `Downloading ${p.file || 'model'}… ${pct.toFixed(0)}%`;
+      }
+    },
+  });
+  statusLine.innerHTML = '<span class="badge live"><span class="dot"></span> CLIP model ready — running in your browser</span>';
+  document.getElementById('progressTrack').style.display = 'none';
+}
+
+async function runSearch(query) {
+  if (!classifier || !query.trim()) return;
+  statusLine.innerHTML = '<div class="spinner"></div><span>Scoring all 12 images against your query…</span>';
+
+  const candidateLabels = [query, 'an unrelated photo', 'something else entirely'];
+  const scores = [];
+
+  for (let i = 0; i < IMAGE_URLS.length; i++) {
+    const output = await classifier(IMAGE_URLS[i], candidateLabels);
+    const match = output.find(o => o.label === query) || output[0];
+    scores.push({ index: i, score: match.score });
+  }
+
+  scores.sort((a, b) => b.score - a.score);
+  const maxScore = scores[0].score;
+
+  scores.forEach((s, rank) => {
+    const el = document.getElementById(`thumb-${s.index}`);
+    el.classList.add('ranked');
+    el.classList.toggle('top1', rank === 0);
+    el.classList.toggle('dim', s.score < maxScore * 0.55);
+    el.querySelector('.score-badge').textContent = (s.score * 100).toFixed(1) + '%';
+    el.style.order = rank;
+  });
+  galleryEl.style.display = 'grid';
+
+  statusLine.innerHTML = `<span class="badge live"><span class="dot"></span> ranked for "${query}"</span>`;
+}
+
+document.getElementById('searchBtn').addEventListener('click', () => runSearch(document.getElementById('queryInput').value));
+document.getElementById('queryInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(e.target.value); });
+document.querySelectorAll('.suggestions button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('queryInput').value = btn.dataset.q;
+    runSearch(btn.dataset.q);
+  });
+});
+
+loadModel().catch(err => {
+  statusText.textContent = 'Failed to load model — check console for details.';
+  console.error(err);
+});
+</script>
+</body>
+</html>

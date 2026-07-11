@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "config": "fp32_no_graph_opt",
+      "p50_latency_ms": 0.1895414989121491,
+      "p95_latency_ms": 0.4611247017237474,
+      "throughput_fps": 5275.889479292826,
+      "peak_memory_mb": 0.56390380859375,
+      "model_size_mb": 1.2757902145385742,
+      "notes": "naive baseline, no ORT fusion/constant-folding"
+    },
+    {
+      "config": "fp32_graph_opt",
+      "p50_latency_ms": 0.1718539988360135,
+      "p95_latency_ms": 0.17797055152186658,
+      "throughput_fps": 5818.892820493633,
+      "peak_memory_mb": 0.563446044921875,
+      "model_size_mb": 1.2757902145385742,
+      "notes": "ORT_ENABLE_ALL: op fusion, constant folding"
+    },
+    {
+      "config": "int8_quantized",
+      "p50_latency_ms": 0.16845800018927548,
+      "p95_latency_ms": 0.20671010042860868,
+      "throughput_fps": 5936.197739949562,
+      "peak_memory_mb": 0.563446044921875,
+      "model_size_mb": 0.49843502044677734,
+      "notes": "dynamic INT8 on MatMul/Gemm (dense layers) only, conv stays FP32, ORT_ENABLE_ALL"
+    }
+  ],
+  "input_shape": [
+    1,
+    3,
+    128,
+    128
+  ],
+  "architecture": "4x strided conv+ReLU -> global avg pool -> 2x dense (1000-way head)",
+  "param_count": 334152,
+  "measured_on": "sandboxed Linux container, CPUExecutionProvider only (no GPU available)"
+}

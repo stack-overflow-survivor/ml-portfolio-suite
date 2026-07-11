@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kalman Signal Smoother — live demo</title>
+<link rel="stylesheet" href="../../shared/theme.css" />
+<style>
+  :root {
+    --accent: #0071e3;
+    --accent-dark: #0058b0;
+    --accent-soft: rgba(0, 113, 227, 0.10);
+  }
+  #chart-wrap { position: relative; height: 340px; }
+  canvas { width: 100%; height: 100%; }
+  .controls { display: flex; flex-direction: column; gap: 22px; }
+  .control-row label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+  .control-row label span.val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 18px; margin-top: 14px; font-size: 12.5px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<nav class="suite-nav">
+  <div class="brand"><span class="dot"></span> ml-portfolio-suite</div>
+  <div class="links">
+    <a href="../../index.html">All projects</a>
+    <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero fade-in">
+  <div class="eyebrow">01 · Signal Processing</div>
+  <h1>Kalman Signal Smoother</h1>
+  <p class="lede">
+    A constant-velocity Kalman filter running live, right now, in your browser —
+    smoothing a noisy real-time signal into a trustworthy estimate.
+    No server, no model download: this is the actual recursive filter, in JavaScript, updating every tick.
+  </p>
+</section>
+
+<div class="container">
+  <div class="grid-2">
+    <div class="panel fade-in">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <div class="section-title" style="margin:0; font-size:20px;">Live signal</div>
+        <span class="badge live"><span class="dot"></span> streaming</span>
+      </div>
+      <div id="chart-wrap"><canvas id="chart"></canvas></div>
+      <div class="legend">
+        <span><span class="swatch" style="background:#c7c7cc"></span> Raw noisy measurement</span>
+        <span><span class="swatch" style="background:var(--accent)"></span> Kalman-filtered estimate</span>
+        <span><span class="swatch" style="background:#34c759"></span> Ground truth</span>
+      </div>
+    </div>
+
+    <div class="panel fade-in controls">
+      <div class="section-title" style="font-size:20px;">Filter tuning</div>
+      <p class="section-sub" style="margin-bottom:14px;">Drag these while it's running — the filter re-tunes in real time.</p>
+
+      <div class="control-row">
+        <label>Process noise (Q) <span class="val" id="qVal">0.80</span></label>
+        <input type="range" id="qSlider" min="0.05" max="5" step="0.05" value="0.8" />
+      </div>
+      <div class="control-row">
+        <label>Measurement noise (R) <span class="val" id="rVal">16</span></label>
+        <input type="range" id="rSlider" min="1" max="60" step="1" value="16" />
+      </div>
+      <div class="control-row">
+        <label>Sensor jitter <span class="val" id="jVal">4.0</span></label>
+        <input type="range" id="jSlider" min="0.5" max="12" step="0.5" value="4" />
+      </div>
+
+      <div style="display:flex; gap:20px; margin-top:6px;">
+        <div class="stat"><div class="value" id="rmseRaw">—</div><div class="label">RMSE raw</div></div>
+        <div class="stat"><div class="value" id="rmseFiltered">—</div><div class="label">RMSE filtered</div></div>
+        <div class="stat"><div class="value" id="improvement">—</div><div class="label">Error cut</div></div>
+      </div>
+
+      <button class="btn secondary" id="resetBtn" style="margin-top:8px; align-self:flex-start;">Restart stream</button>
+    </div>
+  </div>
+
+  <div class="panel fade-in" style="margin-top:24px;">
+    <div class="section-title" style="font-size:18px;">How it works</div>
+    <p class="section-sub">
+      Each tick, a fresh noisy reading of an underlying trend arrives (in production this would be a polled
+      public API — station bike counts, sensor data, anything noisy and periodic). The filter predicts the
+      next state from a constant-velocity model, then corrects that prediction against the new measurement,
+      weighted by how much it trusts the model (Q) vs. the sensor (R). This is the exact algorithm in
+      <code>python/kalman.py</code>, reimplemented here in JS so it runs live client-side.
+    </p>
+    <pre class="code" id="codeSnippet">// core recursion, identical to the Python reference
+predict(dt) { x = F(dt) @ x; P = F(dt) @ P @ F(dt).T + Q(dt) }
+update(z)   { y = z - H @ x; S = H @ P @ H.T + R;
+              K = P @ H.T / S; x += K * y; P -= K @ H @ P }</pre>
+  </div>
+</div>
+
+<footer class="suite-footer">
+  Part of <a href="../../index.html">ml-portfolio-suite</a> — real algorithms, running live, no backend required for this demo.
+</footer>
+
+<script>
+class KalmanFilter1D {
+  constructor(processVar, measurementVar) {
+    this.Q = processVar;
+    this.R = measurementVar;
+    this.x = [0, 0]; // [position, velocity]
+    this.P = [[500, 0], [0, 500]];
+    this.initialized = false;
+  }
+  predict(dt) {
+    const F = [[1, dt], [0, 1]];
+    const Qm = [
+      [dt ** 3 / 3 * this.Q, dt ** 2 / 2 * this.Q],
+      [dt ** 2 / 2 * this.Q, dt * this.Q],
+    ];
+    const x0 = F[0][0] * this.x[0] + F[0][1] * this.x[1];
+    const x1 = F[1][0] * this.x[0] + F[1][1] * this.x[1];
+    this.x = [x0, x1];
+    // P = F P F^T + Q
+    const FP = [
+      [F[0][0]*this.P[0][0]+F[0][1]*this.P[1][0], F[0][0]*this.P[0][1]+F[0][1]*this.P[1][1]],
+      [F[1][0]*this.P[0][0]+F[1][1]*this.P[1][0], F[1][0]*this.P[0][1]+F[1][1]*this.P[1][1]],
+    ];
+    const FPFt = [
+      [FP[0][0]*F[0][0]+FP[0][1]*F[0][1], FP[0][0]*F[1][0]+FP[0][1]*F[1][1]],
+      [FP[1][0]*F[0][0]+FP[1][1]*F[0][1], FP[1][0]*F[1][0]+FP[1][1]*F[1][1]],
+    ];
+    this.P = [
+      [FPFt[0][0] + Qm[0][0], FPFt[0][1] + Qm[0][1]],
+      [FPFt[1][0] + Qm[1][0], FPFt[1][1] + Qm[1][1]],
+    ];
+  }
+  update(z) {
+    if (!this.initialized) { this.x = [z, 0]; this.initialized = true; return; }
+    const y = z - this.x[0];
+    const S = this.P[0][0] + this.R;
+    const K = [this.P[0][0] / S, this.P[1][0] / S];
+    this.x = [this.x[0] + K[0] * y, this.x[1] + K[1] * y];
+    const P00 = this.P[0][0], P01 = this.P[0][1], P10 = this.P[1][0], P11 = this.P[1][1];
+    this.P = [
+      [P00 - K[0]*P00, P01 - K[0]*P01],
+      [P10 - K[1]*P00, P11 - K[1]*P01],
+    ];
+  }
+  step(z, dt) { this.predict(dt); this.update(z); return this.x[0]; }
+}
+
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+let t = 0, dt = 0.25;
+let truth = [], raw = [], filtered = [];
+let kf;
+const MAX_POINTS = 160;
+
+function trueValue(tt) { return 20 + 12 * Math.sin(tt / 3.0) + 0.5 * (tt % 40); }
+
+function reset() {
+  t = 0; truth = []; raw = []; filtered = [];
+  const Q = parseFloat(document.getElementById('qSlider').value);
+  const R = parseFloat(document.getElementById('rSlider').value);
+  kf = new KalmanFilter1D(Q, R);
+}
+
+function gaussianNoise(sigma) {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function tick() {
+  const jitter = parseFloat(document.getElementById('jSlider').value);
+  kf.Q = parseFloat(document.getElementById('qSlider').value);
+  kf.R = parseFloat(document.getElementById('rSlider').value);
+
+  const tv = trueValue(t);
+  const zv = tv + gaussianNoise(jitter);
+  const fv = kf.step(zv, dt);
+
+  truth.push(tv); raw.push(zv); filtered.push(fv);
+  if (truth.length > MAX_POINTS) { truth.shift(); raw.shift(); filtered.shift(); }
+  t += dt;
+
+  draw();
+  updateStats();
+}
+
+function draw() {
+  const w = canvas.parentElement.clientWidth, h = canvas.parentElement.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const allVals = [...truth, ...raw, ...filtered];
+  const minV = Math.min(...allVals) - 4, maxV = Math.max(...allVals) + 4;
+  const xStep = w / (MAX_POINTS - 1);
+  const yOf = (v) => h - ((v - minV) / (maxV - minV)) * h;
+
+  const plot = (series, color, width) => {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    series.forEach((v, i) => {
+      const x = w - (series.length - 1 - i) * xStep;
+      const y = yOf(v);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  plot(truth, '#34c759', 2);
+  plot(raw, 'rgba(120,120,128,0.45)', 1.5);
+  plot(filtered, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0071e3', 2.75);
+}
+
+function updateStats() {
+  if (truth.length < 5) return;
+  const rmse = (series) => {
+    const sq = series.map((v, i) => (v - truth[i]) ** 2);
+    return Math.sqrt(sq.reduce((a, b) => a + b, 0) / sq.length);
+  };
+  const rRaw = rmse(raw), rFilt = rmse(filtered);
+  document.getElementById('rmseRaw').textContent = rRaw.toFixed(2);
+  document.getElementById('rmseFiltered').textContent = rFilt.toFixed(2);
+  document.getElementById('improvement').textContent = (rRaw > 0 ? ((1 - rFilt / rRaw) * 100).toFixed(0) + '%' : '—');
+}
+
+document.getElementById('qSlider').addEventListener('input', (e) => document.getElementById('qVal').textContent = parseFloat(e.target.value).toFixed(2));
+document.getElementById('rSlider').addEventListener('input', (e) => document.getElementById('rVal').textContent = e.target.value);
+document.getElementById('jSlider').addEventListener('input', (e) => document.getElementById('jVal').textContent = parseFloat(e.target.value).toFixed(1));
+document.getElementById('resetBtn').addEventListener('click', reset);
+
+resizeCanvas();
+reset();
+setInterval(tick, 180);
+</script>
+</body>
+</html>

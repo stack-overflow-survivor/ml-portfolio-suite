@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Live Vision Object Counter — live demo</title>
+<link rel="stylesheet" href="../../shared/theme.css" />
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+<style>
+  :root {
+    --accent: #0866ff;
+    --accent-dark: #0049b0;
+    --accent-soft: rgba(8, 102, 255, 0.10);
+  }
+  .video-wrap { position: relative; border-radius: var(--radius-lg); overflow: hidden; background: #000; aspect-ratio: 4/3; box-shadow: var(--shadow-md); }
+  video, canvas, #uploadedImg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+  canvas { object-fit: contain; }
+  .source-toggle { display: flex; gap: 8px; margin-bottom: 18px; }
+  .counts-list { display: flex; flex-direction: column; gap: 10px; }
+  .count-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-alt); border-radius: 10px; }
+  .count-row .cls { font-weight: 600; font-size: 14px; text-transform: capitalize; }
+  .count-row .n { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  #fileInput { display: none; }
+  .drop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: rgba(255,255,255,0.6); font-size: 14px; }
+</style>
+</head>
+<body>
+<nav class="suite-nav">
+  <div class="brand"><span class="dot"></span> ml-portfolio-suite</div>
+  <div class="links">
+    <a href="../../index.html">All projects</a>
+    <a href="https://github.com/data-geek-astronomy/ml-portfolio-suite" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero fade-in">
+  <div class="eyebrow">02 · Computer Vision</div>
+  <h1>Live Vision Object Counter</h1>
+  <p class="lede">
+    Real-time object detection running entirely in your browser — your webcam feed never leaves your device.
+    Point it at a room, count what's in it, live.
+  </p>
+</section>
+
+<div class="container">
+  <div class="grid-2">
+    <div class="panel fade-in">
+      <div class="source-toggle">
+        <button class="btn" id="btnWebcam">Use webcam</button>
+        <button class="btn secondary" id="btnUpload">Upload a photo</button>
+      </div>
+      <div class="video-wrap" id="videoWrap">
+        <div class="drop-hint" id="dropHint">Choose a source above to start</div>
+        <video id="video" autoplay muted playsinline style="display:none;"></video>
+        <img id="uploadedImg" style="display:none;" />
+        <canvas id="overlay" style="display:none;"></canvas>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" />
+      <div style="margin-top:16px;">
+        <span class="badge" id="statusBadge">model not loaded</span>
+      </div>
+    </div>
+
+    <div class="panel fade-in">
+      <div class="section-title" style="font-size:20px;">Live counts</div>
+      <p class="section-sub" style="margin-bottom:16px;">COCO-SSD, 90 object classes, updating every frame.</p>
+      <div class="counts-list" id="countsList">
+        <div style="color:var(--text-secondary); font-size:14px;">No detections yet.</div>
+      </div>
+      <div class="stat" style="margin-top:24px;">
+        <div class="value" id="totalCount">0</div>
+        <div class="label">Total objects detected</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel fade-in" style="margin-top:24px;">
+    <div class="section-title" style="font-size:18px;">Privacy by construction</div>
+    <p class="section-sub">
+      TensorFlow.js loads the COCO-SSD model into your browser and runs every inference locally on your GPU/CPU
+      via WebGL. No frame, image, or detection result is ever sent to a server — there isn't one. The Python
+      reference implementation in <code>python/counter.py</code> runs the equivalent task offline with YOLOv8n
+      for a single image, if you'd rather run it as a batch script.
+    </p>
+  </div>
+</div>
+
+<footer class="suite-footer">
+  Part of <a href="../../index.html">ml-portfolio-suite</a> — detection runs 100% client-side via TensorFlow.js.
+</footer>
+
+<script>
+const video = document.getElementById('video');
+const uploadedImg = document.getElementById('uploadedImg');
+const canvas = document.getElementById('overlay');
+const ctx = canvas.getContext('2d');
+const dropHint = document.getElementById('dropHint');
+const statusBadge = document.getElementById('statusBadge');
+const countsList = document.getElementById('countsList');
+const totalCountEl = document.getElementById('totalCount');
+const fileInput = document.getElementById('fileInput');
+const videoWrap = document.getElementById('videoWrap');
+
+let model = null;
+let mode = null; // 'webcam' | 'upload'
+let rafId = null;
+let stream = null;
+
+const CLASS_COLORS = {};
+function colorFor(cls) {
+  if (!CLASS_COLORS[cls]) {
+    let hash = 0;
+    for (const c of cls) hash = c.charCodeAt(0) + ((hash << 5) - hash);
+    CLASS_COLORS[cls] = `hsl(${hash % 360}, 75%, 55%)`;
+  }
+  return CLASS_COLORS[cls];
+}
+
+async function ensureModel() {
+  if (model) return model;
+  statusBadge.textContent = 'loading COCO-SSD model…';
+  model = await cocoSsd.load();
+  statusBadge.outerHTML = '<span class="badge live"><span class="dot"></span> model ready</span>';
+  return model;
+}
+
+function resizeCanvasTo(el) {
+  const rect = videoWrap.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+}
+
+function renderPredictions(predictions, sourceEl) {
+  resizeCanvasTo(sourceEl);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const scaleX = canvas.width / (sourceEl.videoWidth || sourceEl.naturalWidth || canvas.width);
+  const scaleY = canvas.height / (sourceEl.videoHeight || sourceEl.naturalHeight || canvas.height);
+
+  const counts = {};
+  predictions.forEach(p => {
+    const [x, y, w, h] = p.bbox;
+    const color = colorFor(p.class);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x * scaleX, y * scaleY, w * scaleX, h * scaleY);
+    const label = `${p.class} ${(p.score * 100).toFixed(0)}%`;
+    ctx.font = '600 13px -apple-system, sans-serif';
+    const textW = ctx.measureText(label).width;
+    ctx.fillStyle = color;
+    ctx.fillRect(x * scaleX, y * scaleY - 20, textW + 10, 20);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x * scaleX + 5, y * scaleY - 5);
+    counts[p.class] = (counts[p.class] || 0) + 1;
+  });
+
+  updateCountsUI(counts);
+}
+
+function updateCountsUI(counts) {
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) {
+    countsList.innerHTML = '<div style="color:var(--text-secondary); font-size:14px;">No detections yet.</div>';
+    totalCountEl.textContent = '0';
+    return;
+  }
+  countsList.innerHTML = entries.map(([cls, n]) => `
+    <div class="count-row">
+      <span class="cls" style="border-left:4px solid ${colorFor(cls)}; padding-left:10px;">${cls}</span>
+      <span class="n">${n}</span>
+    </div>
+  `).join('');
+  totalCountEl.textContent = entries.reduce((a, [, n]) => a + n, 0);
+}
+
+async function webcamLoop() {
+  if (mode !== 'webcam' || video.readyState < 2) {
+    rafId = requestAnimationFrame(webcamLoop);
+    return;
+  }
+  const predictions = await model.detect(video);
+  renderPredictions(predictions, video);
+  rafId = requestAnimationFrame(webcamLoop);
+}
+
+async function startWebcam() {
+  stopAll();
+  mode = 'webcam';
+  dropHint.style.display = 'none';
+  video.style.display = 'block';
+  uploadedImg.style.display = 'none';
+  canvas.style.display = 'block';
+  await ensureModel();
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  video.srcObject = stream;
+  await video.play();
+  webcamLoop();
+}
+
+async function startUpload() {
+  fileInput.click();
+}
+
+function stopAll() {
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  stopAll();
+  mode = 'upload';
+  dropHint.style.display = 'none';
+  video.style.display = 'none';
+  canvas.style.display = 'block';
+
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    uploadedImg.src = ev.target.result;
+    uploadedImg.style.display = 'block';
+    await ensureModel();
+    uploadedImg.onload = async () => {
+      const predictions = await model.detect(uploadedImg);
+      renderPredictions(predictions, uploadedImg);
+    };
+    if (uploadedImg.complete) {
+      const predictions = await model.detect(uploadedImg);
+      renderPredictions(predictions, uploadedImg);
+    }
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('btnWebcam').addEventListener('click', () => startWebcam().catch(err => {
+  statusBadge.textContent = 'webcam access denied or unavailable';
+  console.error(err);
+}));
+document.getElementById('btnUpload').addEventListener('click', startUpload);
+window.addEventListener('resize', () => { if (mode) resizeCanvasTo(mode === 'webcam' ? video : uploadedImg); });
+</script>
+</body>
+</html>
