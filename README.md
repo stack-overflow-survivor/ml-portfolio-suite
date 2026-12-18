@@ -1,13 +1,3 @@
----
-title: ml-portfolio-suite
-emoji: 🧭
-colorFrom: blue
-colorTo: purple
-sdk: static
-pinned: false
-short_description: "Five live ML demos: Kalman, CV, bandits, CLIP, quantization"
----
-
 # Machine Learning Portfolio Suite
 
 Presents five machine learning demos with Python implementations and live browser interfaces.
