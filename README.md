@@ -8,96 +8,61 @@ pinned: false
 short_description: "Five live ML demos: Kalman, CV, bandits, CLIP, quantization"
 ---
 
-# ml-portfolio-suite
+# Machine Learning Portfolio Suite
 
-Five small, focused ML/algorithm projects, each built to demonstrate one specific skill well rather than one
-big project trying to demonstrate everything. Every project has a real Python reference implementation and a
-live browser demo you can interact with — no fake data, no scripted animations passed off as "live."
+Presents five machine learning demos with Python implementations and live browser interfaces.
 
-**Live demo (this whole site, once deployed):** `https://huggingface.co/spaces/<your-username>/ml-portfolio-suite`
-**Source:** `https://github.com/data-geek-astronomy/ml-portfolio-suite`
+**Status:** Demo suite | **Stack:** Python, HTML, JavaScript | **Run:** `python3 -m http.server 8000`
 
-## The five projects
+[Core Capabilities](#core-capabilities) · [What Is Real](#what-is-real) · [Quickstart](#quickstart) · [Project Structure](#project-structure)
 
-| # | Project | What it demonstrates | Live |
-|---|---------|----------------------|------|
-| 01 | [Kalman Signal Smoother](01-kalman-signal-smoother/) | Classical estimation theory / signal processing | [demo](01-kalman-signal-smoother/web/index.html) |
-| 02 | [Live Vision Object Counter](02-vision-object-counter/) | Real-time computer vision, privacy-preserving (on-device) | [demo](02-vision-object-counter/web/index.html) |
-| 03 | [Bandit & A/B Testing Lab](03-bandit-ab-lab/) | Decision systems: Thompson Sampling vs. fixed A/B, sequential testing | [demo](03-bandit-ab-lab/web/index.html) |
-| 04 | [Zero-Shot Image Search](04-multimodal-image-search/) | Multimodal embeddings (CLIP), zero-shot, in-browser inference | [demo](04-multimodal-image-search/web/index.html) |
-| 05 | [Edge Quantization Benchmark](05-edge-quantization-benchmark/) | Systems-level deployment: measured latency/throughput/model-size across FP32/INT8 | [demo](05-edge-quantization-benchmark/web/index.html) |
+## Core Capabilities
 
-## Design
+* **Kalman signal smoother**: Filters a noisy signal with a classical Kalman filter in Python and in the browser.
+* **Vision object counter**: Counts objects with a browser vision model and a Python reference script.
+* **Bandit testing lab**: Compares Thompson Sampling against a fixed split test in one simulation.
+* **Image search**: Searches images with CLIP embeddings through a Python script and a browser demo.
+* **Quantization benchmark**: Measures latency, throughput, and model size for FP32 and INT8 graphs.
 
-One shared design system (`shared/theme.css`) — typography, spacing, shadows, motion — with each project setting
-its own accent color by overriding a handful of CSS variables. Same visual family, five distinct identities.
+## What Is Real
 
-## What's real vs. what's a demo shortcut (read this before trusting any number)
+Each project pairs a Python reference implementation with a browser page. Recorded demo outputs sit beside the Python code where a run produced them.
 
-- **Project 01 (Kalman filter):** Python reference (`python/kalman.py`) run for real — 46.4% RMSE reduction on
-  a synthetic noisy-signal trace, reproducible by running the script. The live demo reimplements the identical
-  filter in JS, verified in Node to reduce error vs. the raw signal before shipping.
-- **Project 02 (vision counter):** Live demo uses TensorFlow.js + COCO-SSD, genuinely live in-browser
-  inference on your webcam or an uploaded photo — nothing simulated. Python reference uses YOLOv8n
-  (`ultralytics`), which needs network access to download pretrained weights on first run.
-- **Project 03 (bandit lab):** Python reference run for real: Thompson Sampling regret 4.14 vs. 60.0 for fixed
-  A/B (same 2000-round simulation, true rates 10% vs. 16%). Documented honestly that this varies by random
-  seed (regret ranged 2.0-48.4 across 5 seeds tested) — Thompson Sampling won on every seed, just by varying
-  margins. The Beta/Gamma sampler and full simulation were also verified correct in Node before shipping.
-- **Project 04 (CLIP search):** Live demo runs a real ONNX export of CLIP (`Xenova/clip-vit-base-patch32`) via
-  `@huggingface/transformers`, fully client-side — genuinely live, not precomputed. Could not be tested inside
-  a headless build sandbox (no real browser available there); relies on the model loading correctly in your
-  browser on first open. If it doesn't load, check the browser console — it's the one demo in this suite not
-  verified end-to-end before shipping.
-- **Project 05 (quantization benchmark):** Fully real, run in a sandboxed Linux container with no GPU
-  (CPUExecutionProvider only). Model weights are random-initialized (legitimate for latency/memory
-  benchmarking — performance depends on architecture and precision, not weight values). INT8 quantization is
-  scoped to the dense (MatMul/Gemm) layers only; convolutional layers stayed FP32 because this ONNX Runtime
-  build's CPU kernels don't implement `ConvInteger` (what dynamic quantization emits for Conv ops) — documented
-  in the project's own README, not hidden.
+* **Kalman filter**: The recorded Python run cut error against the raw noisy trace, and the browser page reimplements the same filter in JavaScript.
+* **Vision counter**: The browser demo runs TensorFlow.js with COCO SSD on a webcam or an uploaded photo. The Python reference uses YOLOv8n and downloads weights on first run.
+* **Bandit lab**: The recorded run favored Thompson Sampling over the fixed split, and the margin moved with the random seed across repeated runs.
+* **Image search**: The browser demo loads an ONNX export of CLIP and runs it on the client. This demo was not verified in a real browser before shipping, so check the console if the model fails to load.
+* **Quantization benchmark**: Timings come from a CPU only container run. Weights are randomly initialized, which suits latency and size measurement, and INT8 covers the dense layers only.
 
-## Repo layout
+## Quickstart
 
-```
-ml-portfolio-suite/
-├── index.html                      # landing page linking all 5 demos
-├── shared/theme.css                # shared design system
-├── 01-kalman-signal-smoother/
-│   ├── python/kalman.py            # reference implementation + demo_output.json
-│   └── web/index.html              # live browser demo
-├── 02-vision-object-counter/
-│   ├── python/counter.py
-│   └── web/index.html
-├── 03-bandit-ab-lab/
-│   ├── python/bandit_lab.py
-│   └── web/index.html
-├── 04-multimodal-image-search/
-│   ├── python/clip_search.py
-│   └── web/index.html
-└── 05-edge-quantization-benchmark/
-    ├── python/build_model.py       # constructs ONNX graph, no PyTorch/download needed
-    ├── python/benchmark.py         # runs the real benchmark
-    └── web/index.html              # visualizes data/benchmark_results.json
-```
-
-## Running locally
-
-Each project's Python script is standalone:
+Serve the repo root so relative paths to the shared theme resolve, then open the landing page.
 
 ```bash
-cd 0X-project-name/python
-pip install -r requirements.txt   # if present
-python <script>.py
-```
-
-Each project's web demo is a static page — serve the whole repo root with any static file server so relative
-paths to `shared/theme.css` resolve correctly:
-
-```bash
-cd ml-portfolio-suite
 python3 -m http.server 8000
-# then open http://localhost:8000
 ```
 
-Opening a `web/index.html` file directly via `file://` will NOT work for projects 02/04 (camera permissions
-and ES module imports both require an http(s) origin) — always serve over HTTP, even locally.
+Open `http://localhost:8000` in a browser. Each Python script also runs on its own from its project folder after installing that folder requirements file.
+
+## Project Structure
+
+```text
+index.html                              Landing page for the five demos
+shared/theme.css                        Shared design system
+01-kalman-signal-smoother/              Kalman filter demo
+02-vision-object-counter/               Object counting demo
+03-bandit-ab-lab/                       Bandit and split testing demo
+04-multimodal-image-search/             CLIP image search demo
+05-edge-quantization-benchmark/         FP32 and INT8 benchmark demo
+```
+
+Each project folder holds a `python` folder with the reference implementation and a `web` folder with the browser demo.
+
+## Limits And Next Steps
+
+* **Demo scope**: Numbers come from small recorded runs on synthetic or sample inputs, not production traffic.
+* **Next step**: Verify the CLIP browser demo in a real browser and record the result in its project folder.
+
+Built by Aravind Kumar. More systems at github.com/stack-overflow-survivor
+
+Part of a public AI engineering portfolio covering serving, agents, retrieval, and evaluation.
